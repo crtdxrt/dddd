@@ -1,0 +1,522 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Astatine — GTA Advance</title>
+<link rel="icon" type="image/png" href="A.png">
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; font-family:'Poppins',sans-serif; }
+  body { overflow-x:hidden; background:#1a1a2e; color:#fff; min-height:100vh; }
+
+  canvas { position: fixed; top:0; left:0; width:100%; height:100%; z-index:-3; }
+  .overlay { position: fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.3); backdrop-filter: blur(14px); z-index:-2; }
+
+  /* Sidebar (copied layout) */
+  .sidebar {
+    position: fixed; left:0; top:0; bottom:0; width:220px; background:#111;
+    display:flex; flex-direction:column; align-items:center; padding-top:50px;
+    z-index:20; border-right: 2px solid #9b59b6;
+  }
+  .logo { font-size:2em; font-weight:700; color:#9b59b6; margin-bottom:30px; text-align:center; }
+  .sidebar button {
+    width:160px; margin:10px 0; padding:10px 0; border:none; border-radius:10px;
+    font-weight:600; cursor:pointer; background:#9b59b6; color:white; transition:0.25s;
+  }
+  .sidebar button:hover { 
+    background:linear-gradient(90deg, #ffffff 0%, #9b59b6 100%);
+    color:#111;
+    box-shadow:0 0 15px #9b59b6;
+  }
+  .sidebar-text {
+    width:80%; margin-top:25px; font-size:0.85em; color:#ccc; text-align:center; line-height:1.5;
+    border-top:1px solid #9b59b6; padding-top:15px;
+  }
+  .sidebar-text strong { color:#9b59b6; font-weight:600; }
+
+  /* Header */
+  .header-bar {
+    position: fixed;
+    top:0; left:220px; right:0;
+    height:140px;
+    background: rgba(17,17,17,0.9);
+    backdrop-filter: blur(10px);
+    z-index:15;
+    display:flex;
+    flex-direction:column;
+    justify-content:center;
+    padding: 0 30px;
+    border-bottom:2px solid #9b59b6;
+  }
+  .header-bar h1 { font-size:2.2em; font-weight:700; color:#fff; text-shadow:0 0 8px rgba(0,0,0,0.5); margin-bottom:5px; }
+  .header-bar #typed-text { color:#9b59b6; text-shadow:0 0 8px #9b59b6, 0 0 15px rgba(155,89,182,0.5);}
+  .header-bar p { color:#ccc; font-size:1.0em; margin-top:6px; }
+
+  @keyframes glowPulse {
+    0% { text-shadow:0 0 8px #9b59b6,0 0 15px rgba(155,89,182,0.5);}
+    50% { text-shadow:0 0 14px #9b59b6,0 0 30px rgba(155,89,182,0.7);}
+    100% { text-shadow:0 0 8px #9b59b6,0 0 15px rgba(155,89,182,0.5);}
+  }
+
+  /* Main framed emulator area */
+  .content {
+    margin-left: 240px;
+    margin-top: 160px;
+    padding: 20px;
+    display:flex;
+    justify-content:center;
+  }
+
+  .emulator-frame {
+    width: 960px;
+    max-width: calc(100vw - 320px);
+    background: rgba(17,17,17,0.85);
+    border: 2px solid #9b59b6;
+    border-radius: 18px;
+    padding: 14px;
+    box-shadow: 0 8px 30px rgba(0,0,0,0.6);
+  }
+
+  .emu-header {
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:10px;
+    margin-bottom:10px;
+  }
+  .emu-title {
+    font-weight:700;
+    color:#fff;
+    font-size:1.1em;
+    text-shadow:0 0 6px rgba(0,0,0,0.6);
+  }
+  .emu-controls { display:flex; gap:10px; align-items:center; }
+  .emu-controls button {
+    padding:8px 12px;
+    border-radius:8px;
+    border:1px solid rgba(255,255,255,0.06);
+    background:#9b59b6;
+    color:#fff;
+    cursor:pointer;
+    font-weight:600;
+  }
+  .emu-controls button.secondary {
+    background:transparent;
+    border:1px solid #9b59b6;
+  }
+
+  /* canvas wrapper keeps aspect ratio of GBA (240x160) scaled */
+  .canvas-wrap {
+    width:100%;
+    background:#000;
+    display:flex;
+    justify-content:center;
+    align-items:center;
+    padding:10px;
+    border-radius:12px;
+    border:1px solid rgba(255,255,255,0.03);
+  }
+  #screen {
+    width: 720px; /* default scaling */
+    max-width:100%;
+    height: auto;
+    image-rendering: pixelated;
+    border-radius:8px;
+    background:#000;
+    display:block;
+  }
+
+  /* footer / credits */
+  .credits {
+    position: fixed;
+    bottom:10px;
+    left:240px;
+    right:20px;
+    background:rgba(17,17,17,0.8);
+    border:1px solid #9b59b6;
+    border-radius:15px;
+    padding:10px 20px;
+    font-size:0.9em;
+    color:#ccc;
+    z-index:15;
+    text-align:center;
+  }
+  .credits a { color:#9b59b6; text-decoration:none; }
+  .credits a:hover { color:#fff; text-shadow:0 0 10px #9b59b6; }
+
+  /* small helpers */
+  .muted { color:#aaa; font-size:0.95em; }
+  @media (max-width:1000px){
+    .emu-title { font-size:1em; }
+    #screen { width:520px; }
+  }
+</style>
+</head>
+<body>
+<canvas id="particles"></canvas>
+<div class="overlay"></div>
+
+<div class="sidebar">
+  <div class="logo">Astatine</div>
+  <button onclick="window.location.href='index.html'">Back</button>
+  <div class="sidebar-text">
+    <p>
+      This is a standalone GBA player page for GTA Advance.<br><br>
+      Drop <strong>gtaadvance.gba</strong> in the same folder as this HTML before publishing.<br><br>
+      <strong>Build:</strong> Alpha 1.4<br>
+      <strong>Status:</strong> Work in Progress
+    </p>
+  </div>
+</div>
+
+<div class="header-bar">
+  <h1>Welcome to <span id="typed-text"></span></h1>
+  <p>Select a game below or suggest one.</p>
+</div>
+
+<div class="content">
+  <div class="emulator-frame" role="region" aria-label="GBA Emulator Frame">
+    <div class="emu-header">
+      <div>
+        <div class="emu-title" id="romTitle">GTA Advance (GBA)</div>
+        <div class="muted" id="romStatus">Loading ROM...</div>
+      </div>
+
+      <div class="emu-controls">
+        <button id="btnReset" title="Reset">Reset</button>
+        <button id="btnFullscreen" title="Fullscreen">Fullscreen</button>
+        <button id="btnShowControls" class="secondary" title="Show Controls">Show Controls</button>
+      </div>
+    </div>
+
+    <div class="canvas-wrap">
+      <!-- Emulator will render into this canvas element -->
+      <canvas id="screen" width="240" height="160"></canvas>
+    </div>
+  </div>
+</div>
+
+<div class="credits">
+  © 2025 Astatine Project | Designed by 
+  <a href="https://www.youtube.com/@crtdxrt" target="_blank">crtdxrt</a>
+</div>
+
+<script>
+/*
+  GBA Player page
+  - Expects a GBA emulator bundle to be available (set EMULATOR_SRC to a working script)
+  - Expects a ROM file named "gtaadvance.gba" in the same folder
+  - On load, shows a chrome-style popup (alert) with controls
+*/
+
+/* --- SETTINGS: change these paths if you host emulator locally --- */
+const ROM_FILENAME = 'gtaadvance.gba';
+const EMULATOR_SRC = 'https://unpkg.com/gba.js@latest/dist/gba.min.js'; // fallback CDN (replace if you self-host)
+const LOCAL_EMU_SRC = './libs/gba.js'; // local fallback path in your repo
+
+/* small helper to dynamically load a script and return a promise */
+function loadScript(src){
+  return new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = src;
+    s.onload = () => resolve(src);
+    s.onerror = () => reject(new Error('Failed to load '+src));
+    document.head.appendChild(s);
+  });
+}
+
+/* attempt to load emulator from CDN then local fallback */
+async function loadEmulator(){
+  try {
+    await loadScript(EMULATOR_SRC);
+    console.log('Loaded emulator from CDN:', EMULATOR_SRC);
+  } catch(e1){
+    console.warn('CDN emulator failed, trying local path...', e1);
+    try{
+      await loadScript(LOCAL_EMU_SRC);
+      console.log('Loaded emulator from local path:', LOCAL_EMU_SRC);
+    }catch(e2){
+      console.error('Failed to load emulator from both CDN and local path.', e2);
+      throw new Error('Emulator not found. Place your emulator bundle at '+LOCAL_EMU_SRC+' or adjust EMULATOR_SRC.');
+    }
+  }
+}
+
+/* Minimal generic interface to a GBA emulator build.
+   Many builds present different APIs — the below is based on common-js GBA.js style.
+   If your emulator exposes different method names, you may need to adjust the calls
+   (e.g., emulator = new GBA(...), emulator.loadRom(buffer), emulator.start(canvas) etc.)
+*/
+let emulator = null;
+let romArrayBuffer = null;
+const screenCanvas = document.getElementById('screen');
+const romStatusEl = document.getElementById('romStatus');
+const romTitleEl = document.getElementById('romTitle');
+
+async function fetchRom(name){
+  try{
+    const res = await fetch(name);
+    if(!res.ok) throw new Error('Fetch error: ' + res.status);
+    return await res.arrayBuffer();
+  }catch(err){
+    throw err;
+  }
+}
+
+/* Generic setup and fallback wrappers.
+   If the emulator build you use provides a documented API, wire its methods here.
+*/
+async function initEmulator(){
+  // load script first
+  await loadEmulator();
+
+  // After this point, the emulator's global should exist.
+  // Many popular builds expose a global like "GBA" or "GBAjs" or "gba".
+  // We'll try to detect a few common globals and adapt accordingly.
+  const globalKeys = window;
+  // detection
+  const possibleGlobals = ['GBA', 'gba', 'GBAjs', 'GBARunner', 'GBARunnerCore'];
+  let globalName = possibleGlobals.find(k => typeof window[k] !== 'undefined');
+
+  // If no known global, try to detect an object with a "run" or "loadRom" function.
+  if(!globalName){
+    for(const k in window){
+      try{
+        const val = window[k];
+        if(val && (typeof val === 'function' || typeof val === 'object')){
+          if(('loadROM' in val) || ('loadRom' in val) || ('run' in val) || ('start' in val)){
+            globalName = k;
+            break;
+          }
+        }
+      }catch(e){}
+    }
+  }
+
+  // If still none found, warn but continue; you may need to replace EMULATOR_SRC with a known-good build.
+  if(!globalName){
+    romStatusEl.textContent = 'Emulator not detected. Please provide a compatible GBA emulator build.';
+    throw new Error('No emulator global detected. Check EMULATOR_SRC or LOCAL_EMU_SRC.');
+  }
+
+  // Now fetch the ROM
+  try{
+    romStatusEl.textContent = 'Fetching ROM...';
+    romArrayBuffer = await fetchRom(ROM_FILENAME);
+    romStatusEl.textContent = 'ROM loaded: ' + ROM_FILENAME;
+    romTitleEl.textContent = `GTA Advance (GBA) — ${ROM_FILENAME}`;
+  }catch(err){
+    romStatusEl.textContent = 'ROM not found: ' + ROM_FILENAME;
+    throw err;
+  }
+
+  // Instantiate emulator according to detected API
+  try{
+    // Example: GBAjs style (this is pseudocode and may vary per build)
+    if(window.GBA && typeof window.GBA === 'function'){
+      // many builds use: const gba = new GBA({canvas:..., audio:...});
+      emulator = new window.GBA({canvas: screenCanvas});
+      // load ROM - API differences: loadROM, loadRom, loadCartridge, etc
+      if(typeof emulator.loadROM === 'function') emulator.loadROM(new Uint8Array(romArrayBuffer));
+      else if(typeof emulator.loadRom === 'function') emulator.loadRom(new Uint8Array(romArrayBuffer));
+      else if(typeof emulator.loadCartridge === 'function') emulator.loadCartridge(new Uint8Array(romArrayBuffer));
+      // start if available
+      if(typeof emulator.start === 'function') emulator.start();
+      else if(typeof emulator.run === 'function') emulator.run();
+    }
+    // Example: global 'gba' object with run function
+    else if(window.gba && typeof window.gba === 'object'){
+      emulator = window.gba;
+      if(typeof emulator.init === 'function') emulator.init(screenCanvas);
+      if(typeof emulator.loadRom === 'function') emulator.loadRom(new Uint8Array(romArrayBuffer));
+      if(typeof emulator.start === 'function') emulator.start();
+      else if(typeof emulator.run === 'function') emulator.run();
+    }
+    // Fallback generic attempt: call a global function that takes canvas+rom
+    else if(typeof window.runGBA === 'function'){
+      emulator = await window.runGBA(screenCanvas, romArrayBuffer);
+    } else {
+      // last attempt: call the detected global as constructor
+      const ctor = window[globalName];
+      if(typeof ctor === 'function'){
+        try{
+          emulator = new ctor({canvas: screenCanvas});
+          if(romArrayBuffer && emulator && typeof emulator.loadROM === 'function'){
+            emulator.loadROM(new Uint8Array(romArrayBuffer));
+            if(typeof emulator.start === 'function') emulator.start();
+          }
+        }catch(e){
+          console.warn('Tried constructor route but failed:', e);
+        }
+      }
+    }
+
+    // If emulator variable still null, warn user
+    if(!emulator){
+      romStatusEl.textContent = 'Emulator script loaded but automatic wiring failed. Check emulator API and adjust initEmulator() code.';
+      throw new Error('Emulator wiring failed — manual code change required.');
+    } else {
+      romStatusEl.textContent = 'Emulator ready';
+      attachInputHandlers();
+    }
+  }catch(e){
+    console.error('Error while initializing emulator:', e);
+    throw e;
+  }
+}
+
+/* Input mapping (keyboard)
+   These are generic mappings that many GBA JS cores accept via synthetic keyboard events or direct API.
+   If your emulator exposes a different input API, adjust sendButton() accordingly.
+*/
+const keyMap = {
+  'KeyZ': 'A',       // Z -> A
+  'KeyX': 'B',       // X -> B
+  'KeyA': 'L',       // A -> L (optional)
+  'KeyS': 'R',       // S -> R (optional)
+  'Enter': 'START',  // Enter -> Start
+  'Backspace': 'SELECT',
+  'ArrowUp': 'UP',
+  'ArrowDown': 'DOWN',
+  'ArrowLeft': 'LEFT',
+  'ArrowRight': 'RIGHT'
+};
+
+function sendButton(button, pressed){
+  // Generic attempt: many emulators expose input via emulator.input or emulator.setKey
+  try{
+    if(!emulator) return;
+    // try a few common APIs:
+    if(typeof emulator.setKey === 'function'){
+      emulator.setKey(button, pressed);
+      return;
+    }
+    if(emulator.input && typeof emulator.input.button === 'function'){
+      emulator.input.button(button, pressed);
+      return;
+    }
+    if(typeof emulator.button === 'function'){
+      emulator.button(button, pressed);
+      return;
+    }
+
+    // fallback: some emulators accept keyboard events — synthesize
+    const keyEvent = new KeyboardEvent(pressed ? 'keydown' : 'keyup', { key: button });
+    window.dispatchEvent(keyEvent);
+
+  }catch(e){
+    // not fatal — input may still work with emulator defaults
+    console.warn('sendButton fallback error', e);
+  }
+}
+
+function attachInputHandlers(){
+  window.addEventListener('keydown', e => {
+    if(keyMap[e.code]){
+      e.preventDefault();
+      sendButton(keyMap[e.code], true);
+    }
+  });
+  window.addEventListener('keyup', e => {
+    if(keyMap[e.code]){
+      e.preventDefault();
+      sendButton(keyMap[e.code], false);
+    }
+  });
+}
+
+/* UI actions */
+document.getElementById('btnShowControls').addEventListener('click', showControlsPopup);
+document.getElementById('btnReset').addEventListener('click', () => {
+  if(confirm('Reset the emulator?')) {
+    try {
+      if(emulator && typeof emulator.reset === 'function') emulator.reset();
+      else location.reload();
+    } catch(e){ location.reload(); }
+  }
+});
+document.getElementById('btnFullscreen').addEventListener('click', () => {
+  const el = document.querySelector('.emulator-frame');
+  if(el.requestFullscreen) el.requestFullscreen();
+  else if(el.webkitRequestFullscreen) el.webkitRequestFullscreen();
+});
+
+/* Show chrome-style popup with controls */
+function showControlsPopup(){
+  const msg = 
+`Controls:
+A = Z
+B = X
+L = A (optional)
+R = S (optional)
+Start = Enter
+Select = Backspace
+D-Pad = Arrow keys
+
+Tip: Click the emulator canvas and press keys to play.`;
+  alert(msg);
+}
+
+/* On first load show popup once */
+let shownControls = false;
+window.addEventListener('load', async () => {
+  // small typed title effect (copied style)
+  const txt = "Astatine ALPHA";
+  const typedSpan = document.getElementById('typed-text');
+  let idx = 0;
+  (function typeEffect(){
+    if(idx < txt.length){ typedSpan.innerHTML += txt.charAt(idx); idx++; setTimeout(typeEffect,100); }
+    else typedSpan.style.animation = 'glowPulse 1.5s infinite alternate';
+  }());
+
+  try{
+    await initEmulator();
+  }catch(err){
+    console.error(err);
+    // Show the controls anyway even if emulator failed (user requested it)
+  }
+
+  if(!shownControls){
+    // small delay so it feels like a chrome popup after load
+    setTimeout(() => { showControlsPopup(); shownControls = true; }, 400);
+  }
+});
+
+/* Basic particle background (same style as index) */
+const canvas = document.getElementById('particles');
+const ctx = canvas.getContext && canvas.getContext('2d');
+if(ctx){
+  canvas.width = window.innerWidth; canvas.height = window.innerHeight;
+  let particles = [];
+  for(let p = 0; p < 120; p++){
+    particles.push({
+      x: Math.random()*canvas.width,
+      y: Math.random()*canvas.height,
+      r: Math.random()*2+0.5,
+      dx: (Math.random()-0.5)*1.2,
+      dy: (Math.random()-0.5)*1.2,
+      alpha: Math.random()*0.4+0.15,
+      phase: Math.random()*Math.PI*2
+    });
+  }
+  function animate(){
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    particles.forEach(p => {
+      p.phase += 0.02;
+      ctx.beginPath();
+      ctx.arc(p.x + Math.sin(p.phase)*4, p.y + Math.cos(p.phase)*4, p.r, 0, Math.PI*2);
+      ctx.fillStyle = `rgba(255,255,255,${p.alpha})`;
+      ctx.fill();
+      p.x += p.dx; p.y += p.dy;
+      if(p.x < 0 || p.x > canvas.width) p.dx *= -1;
+      if(p.y < 0 || p.y > canvas.height) p.dy *= -1;
+    });
+    requestAnimationFrame(animate);
+  }
+  animate();
+  window.addEventListener('resize', ()=>{ canvas.width = window.innerWidth; canvas.height = window.innerHeight; });
+}
+</script>
+</body>
+</html>
